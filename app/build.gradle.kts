@@ -4,7 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseKeystore = file("release.keystore")
+// Optional private key from CI secrets; otherwise the committed sideload key is used,
+// so every build is signed the same way and installs over the previous one.
+val secretKeystore = file("release.keystore")
 
 android {
     namespace = "com.hill.stride"
@@ -21,11 +23,17 @@ android {
 
     signingConfigs {
         create("release") {
-            if (releaseKeystore.exists()) {
-                storeFile = releaseKeystore
+            if (secretKeystore.exists()) {
+                storeFile = secretKeystore
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS") ?: "stride"
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            } else {
+                // Personal sideload key, intentionally committed (not secret).
+                storeFile = file("stride-sideload.jks")
+                storePassword = "stride-sideload"
+                keyAlias = "stride"
+                keyPassword = "stride-sideload"
             }
         }
     }
@@ -33,11 +41,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (releaseKeystore.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

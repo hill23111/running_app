@@ -25,7 +25,7 @@ Newer builds install over the old one and keep your run history, as long as they
 
 The GitHub Actions workflow `.github/workflows/build-apk.yml` builds a signed release APK on every push, uploads it as a workflow artifact, and publishes it as a GitHub release (`latest` from `main`, `preview` from other branches).
 
-Signing uses three repository secrets: `KEYSTORE_BASE64` (base64 of the keystore file), `KEYSTORE_PASSWORD` and `KEY_ALIAS`. Without them the APK is signed with a throwaway debug key, which means each build has to be uninstalled before the next one can be installed.
+Release builds are signed with `app/stride-sideload.jks`, a key committed to the repo on purpose so every build installs over the previous one and keeps your run history. It is not secret, so anyone could sign an APK with it: only install Stride APKs from this repo's releases. To switch to a private key, add repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` and `KEY_ALIAS` (changing keys means one last uninstall).
 
 Local build (needs the Android SDK and JDK 17):
 

@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -126,10 +127,14 @@ fun RunScreen(bottomInset: Dp, modifier: Modifier = Modifier) {
     }
 
     Box(modifier.fillMaxSize()) {
+        // Keep the runner's dot in the open map area above the glass panel.
+        val density = LocalDensity.current
+        val panelOffsetPx = with(density) { -((bottomInset + 352.dp) / 2).roundToPx() }
         RouteMap(
             points = state.points,
             follow = true,
             fallbackCenter = lastKnown,
+            centerOffsetYPx = panelOffsetPx,
             modifier = Modifier.fillMaxSize(),
         )
         // Soft fades so the map melts into the glass UI at the edges.

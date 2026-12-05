@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -76,7 +77,7 @@ fun RunDetailScreen(runId: Long, onBack: () -> Unit, bottomInset: Dp, modifier: 
         } else {
             val s = d.summary
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Box(Modifier.fillMaxWidth().height(380.dp)) {
+                Box(Modifier.fillMaxWidth().height(380.dp).clipToBounds()) {
                     if (d.points.isNotEmpty()) {
                         RouteMap(points = d.points, follow = false, modifier = Modifier.fillMaxSize())
                     }

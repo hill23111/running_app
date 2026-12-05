@@ -35,6 +35,8 @@ fun RouteMap(
     modifier: Modifier = Modifier,
     follow: Boolean,
     fallbackCenter: GeoPoint? = null,
+    /** Shifts the followed point up by this many pixels (e.g. to sit above a bottom panel). */
+    centerOffsetYPx: Int = 0,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -50,8 +52,8 @@ fun RouteMap(
             isVerticalMapRepetitionEnabled = false
             setBackgroundColor(AndroidColor.rgb(10, 12, 18))
             overlayManager.tilesOverlay.setColorFilter(darkMapFilter())
-            overlayManager.tilesOverlay.setLoadingBackgroundColor(AndroidColor.rgb(14, 17, 25))
-            overlayManager.tilesOverlay.setLoadingLineColor(AndroidColor.rgb(24, 28, 38))
+            overlayManager.tilesOverlay.setLoadingBackgroundColor(AndroidColor.rgb(236, 234, 228))
+            overlayManager.tilesOverlay.setLoadingLineColor(AndroidColor.rgb(228, 226, 220))
             controller.setZoom(16.5)
             controller.setCenter(GeoPoint(51.5074, -0.1278))
             overlays.add(holder.dot)
@@ -79,6 +81,10 @@ fun RouteMap(
         modifier = modifier,
         factory = { mapView },
         update = { map ->
+            if (holder.offsetY != centerOffsetYPx) {
+                holder.offsetY = centerOffsetYPx
+                map.setMapCenterOffset(0, centerOffsetYPx)
+            }
             if (points.size < holder.drawnCount) {
                 // A new run started: clear the old route.
                 holder.lines.values.forEach { map.overlays.remove(it) }
@@ -161,6 +167,7 @@ private class MapHolder {
     var drawnCount = 0
     var fitted = false
     var centeredOnFallback = false
+    var offsetY = 0
     val dot = PositionDot()
 }
 

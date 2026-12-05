@@ -1,5 +1,10 @@
 package com.hill.stride.ui
 
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.Point
 import android.graphics.Color as AndroidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,12 +21,13 @@ import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.Overlay
+import org.osmdroid.views.overlay.Polyline
 
 /**
- * OpenStreetMap view showing a route. With [follow] the map keeps centered on the
- * latest point (live run); otherwise it zooms to fit the whole route once.
+ * Dark-styled OpenStreetMap view showing a route. With [follow] the map glides to
+ * the latest point (live run); otherwise it zooms once to fit the whole route.
+ * Only new points are added on each update, so the live map stays smooth.
  */
 @Composable
 fun RouteMap(
@@ -40,8 +46,15 @@ fun RouteMap(
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             isTilesScaledToDpi = true
+            isHorizontalMapRepetitionEnabled = false
+            isVerticalMapRepetitionEnabled = false
+            setBackgroundColor(AndroidColor.rgb(10, 12, 18))
+            overlayManager.tilesOverlay.setColorFilter(darkMapFilter())
+            overlayManager.tilesOverlay.setLoadingBackgroundColor(AndroidColor.rgb(14, 17, 25))
+            overlayManager.tilesOverlay.setLoadingLineColor(AndroidColor.rgb(24, 28, 38))
             controller.setZoom(16.5)
             controller.setCenter(GeoPoint(51.5074, -0.1278))
+            overlays.add(holder.dot)
         }
     }
 
@@ -66,66 +79,107 @@ fun RouteMap(
         modifier = modifier,
         factory = { mapView },
         update = { map ->
-            map.overlays.removeAll { it is Polyline || it is PositionDot }
-            points.groupBy { it.segment }.values.forEach { seg ->
-                if (seg.size >= 2) {
-                    map.overlays.add(Polyline(map).apply {
-                        setPoints(seg.map { GeoPoint(it.lat, it.lon) })
-                        outlinePaint.color = AndroidColor.rgb(0xFF, 0x5A, 0x1F)
-                        outlinePaint.strokeWidth = 12f
-                        outlinePaint.isAntiAlias = true
-                    })
-                }
+            if (points.size < holder.drawnCount) {
+                // A new run started: clear the old route.
+                holder.lines.values.forEach { map.overlays.remove(it) }
+                holder.lines.clear()
+                holder.drawnCount = 0
+                holder.fitted = false
             }
-            if (points.isNotEmpty()) {
+            if (points.size != holder.drawnCount) {
+                for (i in holder.drawnCount until points.size) {
+                    val p = points[i]
+                    val line = holder.lines.getOrPut(p.segment) {
+                        routeLine(map).also { map.overlays.add(map.overlays.size - 1, it) }
+                    }
+                    line.addPoint(GeoPoint(p.lat, p.lon))
+                }
+                holder.drawnCount = points.size
                 val last = points.last()
-                map.overlays.add(PositionDot(GeoPoint(last.lat, last.lon)))
-            }
+                val lastGeo = GeoPoint(last.lat, last.lon)
+                holder.dot.point = lastGeo
 
-            if (follow) {
-                if (points.isNotEmpty()) {
-                    val last = points.last()
-                    map.controller.animateTo(GeoPoint(last.lat, last.lon))
-                } else if (fallbackCenter != null && !holder.centeredOnFallback) {
-                    map.controller.setCenter(fallbackCenter)
-                    holder.centeredOnFallback = true
+                if (follow) {
+                    map.controller.animateTo(lastGeo, null, 900L)
+                } else if (!holder.fitted) {
+                    holder.fitted = true
+                    if (points.size >= 2) {
+                        val box = BoundingBox.fromGeoPointsSafe(points.map { GeoPoint(it.lat, it.lon) })
+                        val fit = { map.zoomToBoundingBox(box.increaseByScale(1.35f), false) }
+                        if (map.width > 0 && map.height > 0) fit()
+                        else map.addOnFirstLayoutListener { _, _, _, _, _ -> fit() }
+                    } else {
+                        map.controller.setCenter(lastGeo)
+                    }
                 }
-            } else if (!holder.fitted && points.size >= 2) {
-                holder.fitted = true
-                val box = BoundingBox.fromGeoPointsSafe(points.map { GeoPoint(it.lat, it.lon) })
-                val fit = { map.zoomToBoundingBox(box.increaseByScale(1.3f), false) }
-                if (map.width > 0 && map.height > 0) fit()
-                else map.addOnFirstLayoutListener { _, _, _, _, _ -> fit() }
-            } else if (!holder.fitted && points.size == 1) {
-                holder.fitted = true
-                map.controller.setCenter(GeoPoint(points[0].lat, points[0].lon))
+                map.invalidate()
+            } else if (points.isEmpty() && follow && fallbackCenter != null && !holder.centeredOnFallback) {
+                holder.centeredOnFallback = true
+                map.controller.setCenter(fallbackCenter)
             }
-            map.invalidate()
         },
     )
 }
 
-private class MapHolder {
-    var fitted = false
-    var centeredOnFallback = false
+private fun routeLine(map: MapView) = Polyline(map).apply {
+    outlinePaint.apply {
+        color = AndroidColor.rgb(0xFF, 0x6A, 0x3D)
+        strokeWidth = 14f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        isAntiAlias = true
+        setShadowLayer(18f, 0f, 0f, AndroidColor.argb(170, 0xFF, 0x3D, 0x8B))
+    }
 }
 
-/** White dot with an orange ring marking the latest position. */
-private class PositionDot(private val point: GeoPoint) : Overlay() {
-    private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
-    }
-    private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(0xFF, 0x5A, 0x1F)
-        style = android.graphics.Paint.Style.STROKE
-        strokeWidth = 8f
-    }
-    private val tmp = android.graphics.Point()
+/** Inverts and cools the standard OSM tiles into a dark map that suits the glass UI. */
+private fun darkMapFilter(): ColorMatrixColorFilter {
+    val invert = ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    )
+    val desaturate = ColorMatrix().apply { setSaturation(0.25f) }
+    val dim = ColorMatrix(
+        floatArrayOf(
+            0.72f, 0f, 0f, 0f, 0f,
+            0f, 0.76f, 0f, 0f, 2f,
+            0f, 0f, 0.88f, 0f, 10f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    )
+    invert.postConcat(desaturate)
+    invert.postConcat(dim)
+    return ColorMatrixColorFilter(invert)
+}
 
-    override fun draw(canvas: android.graphics.Canvas, mapView: MapView, shadow: Boolean) {
+private class MapHolder {
+    val lines = LinkedHashMap<Int, Polyline>()
+    var drawnCount = 0
+    var fitted = false
+    var centeredOnFallback = false
+    val dot = PositionDot()
+}
+
+/** Glowing dot marking the latest position. */
+private class PositionDot : Overlay() {
+    var point: GeoPoint? = null
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(70, 0xFF, 0x6A, 0x3D) }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE }
+    private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.rgb(0xFF, 0x6A, 0x3D) }
+    private val tmp = Point()
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        val p = point ?: return
         if (shadow) return
-        mapView.projection.toPixels(point, tmp)
-        canvas.drawCircle(tmp.x.toFloat(), tmp.y.toFloat(), 18f, fill)
-        canvas.drawCircle(tmp.x.toFloat(), tmp.y.toFloat(), 18f, ring)
+        mapView.projection.toPixels(p, tmp)
+        val x = tmp.x.toFloat()
+        val y = tmp.y.toFloat()
+        canvas.drawCircle(x, y, 44f, halo)
+        canvas.drawCircle(x, y, 20f, ring)
+        canvas.drawCircle(x, y, 14f, core)
     }
 }

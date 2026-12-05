@@ -7,6 +7,9 @@ on:
     branches: ["claude/**"]
     paths: ["app/src/main/**", "tools/screenshots/**", ".github/workflows/screenshots.yml"]
 
+permissions:
+  contents: write
+
 jobs:
   screenshots:
     runs-on: ubuntu-latest
@@ -40,3 +43,11 @@ jobs:
         with:
           name: screenshots
           path: screenshots/
+      - name: Publish screenshots as a release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete screenshots --cleanup-tag --yes || true
+          gh release create screenshots screenshots/*.png --target "${{ github.sha }}" --prerelease \
+            --title "App screenshots" --notes "Screens captured on an emulator from ${{ github.sha }}."
